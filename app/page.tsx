@@ -6,11 +6,26 @@
  * noodle art, letter/word reveals, dish/sticker/values/gallery reveals, panel
  * clip scrub, .move parallax, wheel gallery, drawer, page wipe, roll hover).
  */
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { categories, menu } from "../lib/menu";
-// Images load as separate chunks (same original data URIs) so each file stays pushable.
-const ImagesCtx = createContext<Record<string, string>>({});
-const useImages = () => useContext(ImagesCtx);
+// Each image is its own lazy chunk (optimized WebP data URI): hero loads first,
+// below-fold images load only near the viewport.
+const loadImage = (id: string) => import("../lib/img/" + id).then((m) => m.default as string);
+function useLazyImage(id: string, eager = false) {
+  const [src, setSrc] = useState<string | undefined>(undefined);
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    let live = true;
+    const go = () => loadImage(id).then((v) => { if (live) setSrc(v); });
+    if (eager || !ref.current || !("IntersectionObserver" in window)) { go(); return () => { live = false; }; }
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) { io.disconnect(); go(); }
+    }, { rootMargin: "600px" });
+    io.observe(ref.current);
+    return () => { live = false; io.disconnect(); };
+  }, [id, eager]);
+  return { src, ref };
+}
 import { editorial } from "../lib/editorial";
 
 const NAME = "KŌREN";
@@ -77,16 +92,18 @@ function Sticker({ to, label }: { to: string; label: string }) {
   );
 }
 function Img({ id, alt = "", className = "", eager = false }: { id: string; alt?: string; className?: string; eager?: boolean }) {
-  const images = useImages();
+  const { src, ref } = useLazyImage(id, eager);
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      ref={ref}
       width={id === "noodles" ? 1024 : id === "people3" ? 1536 : 627}
       height={id === "noodles" ? 1536 : id === "people3" ? 1024 : 627}
       draggable={false}
       loading={eager ? "eager" : "lazy"}
+      decoding="async"
       className={className}
-      src={images[id]}
+      src={src}
       alt={alt}
     />
   );
@@ -218,7 +235,6 @@ const SCENES = [
   "Timber entrance", "Making noodles by hand", "Ceramics at the table",
 ];
 function Gallery({ compact = false }: { compact?: boolean }) {
-  const images = useImages();
   const [index, setIndex] = useState(0);
   const [turn, setTurn] = useState(0);
   const wheelRef = useRef<HTMLDivElement>(null);
@@ -254,8 +270,7 @@ function Gallery({ compact = false }: { compact?: boolean }) {
         onPointerUp={(e) => { const d = e.clientX - startX.current; if (Math.abs(d) > 45) move(d < 0 ? 1 : -1); }}>
         <button aria-label="Close gallery" onClick={() => viewerRef.current?.close()}>✕</button>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img key={index} alt={SCENES[index]} loading="lazy" draggable={false}
-          src={images["scene" + index + (index < 3 ? "-large" : "")]} />
+        <Img key={index} id={"scene" + index + (index < 3 ? "-large" : "")} alt={SCENES[index]} eager />
         <div className="flex justify-between items-center">
           <button aria-label="Previous" onClick={() => move(-1)}>‹</button>
           {SCENES[index]}
@@ -349,7 +364,7 @@ const VALUES: [string, string][] = [
   ["Modern flavors", "A little citrus or chili to lift a classic."],
 ];
 function Home() {
-  const images = useImages();
+  const { src: heroSrc } = useLazyImage("hero", true);
   return (
     <>
       <section className="hero">
@@ -362,7 +377,7 @@ function Home() {
         </h1>
         <div className="fork">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="noodleArt" src={images.hero} sizes="(max-width:767px) 110vw,620px"
+          <img className="noodleArt" src={heroSrc} decoding="async" sizes="(max-width:767px) 110vw,620px"
             fetchPriority="high" alt="A forkful of noodles coated in red chili sauce" />
         </div>
         <div className="heroActions">
@@ -696,12 +711,6 @@ function useAnimations(slug: string) {
 }
 
 export default function Page() {
-  const [images, setImages] = useState<Record<string, string>>({});
-  useEffect(() => {
-    Promise.all([import("../lib/images-a"), import("../lib/images-b")]).then(([a, b]) =>
-      setImages({ ...a.imagesA, ...b.imagesB })
-    );
-  }, []);
   const [slug, setSlug] = useState<string | null>(null);
   useEffect(() => {
     const raw = decodeURI(new URLSearchParams(location.search).get("page") || "").replace(/^\/|\/$/g, "");
@@ -712,13 +721,13 @@ export default function Page() {
   useAnimations(slug ?? "");
   if (slug === null) return <main className="min-h-screen" />;
   return (
-    <ImagesCtx.Provider value={images}>
+    <>
       <Header light={PAGES[slug][4] === "cream"} />
       <main>
         {slug === "" ? <Home /> : <SubPage slug={slug} />}
         {slug !== "404" && <ReservePanel />}
       </main>
       <Footer />
-    </ImagesCtx.Provider>
+    </>
   );
 }

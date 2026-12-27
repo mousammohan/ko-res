@@ -1,3 +1,8 @@
 docs/** linguist-generated=true
 *.html linguist-generated=true
+lib/images*.ts linguist-generated=true
+lib/img/** linguist-generated=true
+app/globals.css linguist-generated=true
 package-lock.json linguist-generated=true
+*.tsx linguist-language=TypeScript
+*.ts linguist-language=TypeScript
