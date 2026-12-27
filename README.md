@@ -1,28 +1,30 @@
-# Ko-Res — Korean Restaurant Website
+# Ko-Res (KŌREN) — Restaurant Website, Next.js
 
 ## Project overview
-Korean restaurant website with menu and ordering flow. The problem: a restaurant needs its menu, story and order path readable in seconds on a phone.
+Contemporary Japanese dining concept site for KŌREN, converted from the original single-file HTML site to Next.js. A restaurant menu, story and reservation path readable in seconds on a phone. Demonstration site: sample prices are for demonstration only, no real tables are booked.
 
 ## Features
-- Menu with categories and prices
-- Restaurant story / sections
-- Ordering flow
-- Responsive mobile-first layout
+- Hero, story and values sections with the original copy and photography
+- Menu with category filters (All, Sushi & Sashimi, Small Plates, Drinks, Maki & Rolls, Main Dishes) and the original 10 dishes/prices
+- Chefs, gallery and guest quotes
+- Reservation demo form with local validation (nothing is sent or stored)
+- Responsive mobile-first layout, reduced-motion support
 
 ## Tech stack
-HTML, CSS, JavaScript. Single-file static site (`index.html`), no build step.
+Next.js 15 (App Router), React 19, TypeScript. Static export (`output: "export"`, `basePath: "/ko-res"`) for GitHub Pages. Images from the original site are embedded as data URIs in `lib/images.ts` so the export is self-contained.
 
 ## Installation / setup
-No build step. Clone the repo and open `index.html` in a browser, or serve the folder with any static server:
-
 ```bash
 git clone https://github.com/mousammohan/ko-res.git
 cd ko-res
-python3 -m http.server 8000
-# open http://localhost:8000
+npm install
+npm run dev    # local development
+npm run build  # static export to out/
 ```
 
 ## Live demo
-[https://mousammohan.github.io/ko-res/](https://mousammohan.github.io/ko-res/)
+https://mousammohan.github.io/ko-res/
+
+GitHub Pages must serve the exported site: repo **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `/docs`**. The `docs/` folder in this repo is the committed static export. Until that setting is changed, Pages keeps serving the previous root `index.html`.
 
 Built by [Mousam Mohan](https://github.com/mousammohan) / Base Studios.
