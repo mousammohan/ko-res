@@ -6,9 +6,11 @@
  * noodle art, letter/word reveals, dish/sticker/values/gallery reveals, panel
  * clip scrub, .move parallax, wheel gallery, drawer, page wipe, roll hover).
  */
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { categories, menu } from "../lib/menu";
-import { images } from "../lib/images";
+// Images load as separate chunks (same original data URIs) so each file stays pushable.
+const ImagesCtx = createContext<Record<string, string>>({});
+const useImages = () => useContext(ImagesCtx);
 import { editorial } from "../lib/editorial";
 
 const NAME = "KŌREN";
@@ -75,6 +77,7 @@ function Sticker({ to, label }: { to: string; label: string }) {
   );
 }
 function Img({ id, alt = "", className = "", eager = false }: { id: string; alt?: string; className?: string; eager?: boolean }) {
+  const images = useImages();
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -215,6 +218,7 @@ const SCENES = [
   "Timber entrance", "Making noodles by hand", "Ceramics at the table",
 ];
 function Gallery({ compact = false }: { compact?: boolean }) {
+  const images = useImages();
   const [index, setIndex] = useState(0);
   const [turn, setTurn] = useState(0);
   const wheelRef = useRef<HTMLDivElement>(null);
@@ -345,6 +349,7 @@ const VALUES: [string, string][] = [
   ["Modern flavors", "A little citrus or chili to lift a classic."],
 ];
 function Home() {
+  const images = useImages();
   return (
     <>
       <section className="hero">
@@ -691,6 +696,12 @@ function useAnimations(slug: string) {
 }
 
 export default function Page() {
+  const [images, setImages] = useState<Record<string, string>>({});
+  useEffect(() => {
+    Promise.all([import("../lib/images-a"), import("../lib/images-b")]).then(([a, b]) =>
+      setImages({ ...a.imagesA, ...b.imagesB })
+    );
+  }, []);
   const [slug, setSlug] = useState<string | null>(null);
   useEffect(() => {
     const raw = decodeURI(new URLSearchParams(location.search).get("page") || "").replace(/^\/|\/$/g, "");
@@ -701,13 +712,13 @@ export default function Page() {
   useAnimations(slug ?? "");
   if (slug === null) return <main className="min-h-screen" />;
   return (
-    <>
+    <ImagesCtx.Provider value={images}>
       <Header light={PAGES[slug][4] === "cream"} />
       <main>
         {slug === "" ? <Home /> : <SubPage slug={slug} />}
         {slug !== "404" && <ReservePanel />}
       </main>
       <Footer />
-    </>
+    </ImagesCtx.Provider>
   );
 }
