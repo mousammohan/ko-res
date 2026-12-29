@@ -11,6 +11,15 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        {/* Critical images must show on open, not pop in after JS loads */}
+        <link rel="preload" as="image" href="/ko-res/img/hero.svg" fetchPriority="high" />
+        <link rel="preload" as="image" href="/ko-res/img/people0.svg" />
+        <link rel="preload" as="image" href="/ko-res/img/food0.svg" />
+        <link rel="preload" as="image" href="/ko-res/img/food3.svg" />
+        <link rel="preload" as="image" href="/ko-res/img/food2.svg" />
+        <link rel="preload" as="image" href="/ko-res/img/food1.svg" />
+      </head>
       <body>{children}</body>
     </html>
   );
