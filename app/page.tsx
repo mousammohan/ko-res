@@ -8,8 +8,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { categories, menu } from "../lib/menu";
-// Each image is its own lazy chunk (optimized WebP data URI): hero loads first,
-// below-fold images load only near the viewport.
+// Each image is its own lazy chunk (WebP data URI, alpha preserved so product
+// cutouts have no background): hero loads first, below-fold near the viewport.
 const loadImage = (id: string) => import("../lib/img/" + id).then((m) => m.default as string);
 function useLazyImage(id: string, eager = false) {
   const [src, setSrc] = useState<string | undefined>(undefined);
@@ -568,10 +568,22 @@ function useAnimations(slug: string) {
     // reveal observer
     const SELECTOR =
       "h2,.cover h1:not(.locationTitle),.panel p,.cover p,.sticker,.dish,.values li,.quotes figure,.galleryGrid>*,.editorial img,.booking label,form img,footer a,.filters button,.chef img:not(.move)";
+    // Original images were embedded, so reveals always played on a loaded
+    // image. With lazy chunks, wait for the image first or the animation
+    // finishes on an empty box and the product just pops in.
+    const whenImageReady = (el: Element, run: () => void) => {
+      const img = el instanceof HTMLImageElement ? el : el.querySelector("img");
+      if (!img || (img.src && img.complete && img.naturalWidth > 0)) { run(); return; }
+      let done = false;
+      const go = () => { if (!done) { done = true; run(); } };
+      img.addEventListener("load", go, { once: true });
+      setTimeout(go, 2500);
+    };
     const io = new IntersectionObserver((entries) => {
       for (const { target: u, isIntersecting } of entries) {
         if (!isIntersecting) continue;
         io.unobserve(u);
+        whenImageReady(u, () => {
         const letters = u.querySelectorAll(".letter");
         const even = u.matches(":nth-child(even)");
         const dir = even ? 1 : -1;
@@ -603,6 +615,7 @@ function useAnimations(slug: string) {
           else anim(u, "translateY(26px)");
         } else if (u.matches("img,footer a:has(img)")) anim(u, "translateY(18%) rotate(-15deg) scale(.6)", 0, 1150);
         else anim(u, "translateY(30px)", even ? 70 : 0, 640);
+        });
       }
     }, { rootMargin: "0px 0px -4% 0px" });
     const observe = (root: Element) => {
@@ -651,14 +664,16 @@ function useAnimations(slug: string) {
         { duration: 850, delay: i * 90, easing: "cubic-bezier(.22,.7,.1,1)", fill: "backwards" }
       )
     );
-    document.querySelector(".noodleArt")?.animate(
+    const noodleArt = document.querySelector(".noodleArt");
+    if (noodleArt) whenImageReady(noodleArt, () => noodleArt.animate(
       [{ opacity: 0, transform: "scale(1.25)", transformOrigin: "50% 0%" }, { opacity: 1, transform: "none" }],
       { duration: 1250, easing: "cubic-bezier(.22,.7,.1,1)", fill: "backwards" }
-    );
-    document.querySelector(".cover img")?.animate(
+    ));
+    const coverImg = document.querySelector(".cover img");
+    if (coverImg) whenImageReady(coverImg, () => coverImg.animate(
       [{ opacity: 0, transform: "translateY(24%) scale(.72) rotate(9deg)" }, { opacity: 1, transform: "none" }],
       { duration: 1300, easing: "cubic-bezier(.22,.7,.1,1)", fill: "backwards" }
-    );
+    ));
 
     // scroll-scrubbed motion (stripes drift, panel clip, .move, wheel turn)
     const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
