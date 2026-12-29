@@ -8,24 +8,11 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { categories, menu } from "../lib/menu";
-// Each image is its own lazy chunk (WebP data URI, alpha preserved so product
-// cutouts have no background): hero loads first, below-fold near the viewport.
-const loadImage = (id: string) => import("../lib/img/" + id).then((m) => m.default as string);
-function useLazyImage(id: string, eager = false) {
-  const [src, setSrc] = useState<string | undefined>(undefined);
-  const ref = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    let live = true;
-    const go = () => loadImage(id).then((v) => { if (live) setSrc(v); });
-    if (eager || !ref.current || !("IntersectionObserver" in window)) { go(); return () => { live = false; }; }
-    const io = new IntersectionObserver((es) => {
-      if (es.some((e) => e.isIntersecting)) { io.disconnect(); go(); }
-    }, { rootMargin: "600px" });
-    io.observe(ref.current);
-    return () => { live = false; io.disconnect(); };
-  }, [id, eager]);
-  return { src, ref };
-}
+// Images are real WebP files (public/img, alpha preserved so product cutouts
+// have no background), referenced directly so the browser fetches them in
+// parallel with the page — critical ones are preloaded in layout.tsx —
+// instead of popping in after a lazy JS chunk loads.
+const imgSrc = (id: string) => "/ko-res/img/" + id + ".svg";
 import { editorial } from "../lib/editorial";
 
 const NAME = "KŌREN";
@@ -92,18 +79,17 @@ function Sticker({ to, label }: { to: string; label: string }) {
   );
 }
 function Img({ id, alt = "", className = "", eager = false }: { id: string; alt?: string; className?: string; eager?: boolean }) {
-  const { src, ref } = useLazyImage(id, eager);
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      ref={ref}
       width={id === "noodles" ? 1024 : id === "people3" ? 1536 : 627}
       height={id === "noodles" ? 1536 : id === "people3" ? 1024 : 627}
       draggable={false}
       loading={eager ? "eager" : "lazy"}
-      decoding="async"
+      fetchPriority={eager ? "high" : "auto"}
+      decoding={eager ? "sync" : "async"}
       className={className}
-      src={src}
+      src={imgSrc(id)}
       alt={alt}
     />
   );
@@ -216,7 +202,7 @@ function Dishes({ featured = false }: { featured?: boolean }) {
           .filter((d) => !cat || cat === d.category)
           .map((d) => (
             <a key={d.name} className="dish" href="?page=contact" aria-label={`${d.name}, $${d.price} — Reserve a table`}>
-              <Img id={d.image} alt={d.name} />
+              <Img id={d.image} alt={d.name} eager={featured} />
               <h3>{d.name}</h3>
               <div className="flex items-end justify-between gap-1">
                 <span>{!featured && categories[d.category]}</span>
@@ -364,7 +350,6 @@ const VALUES: [string, string][] = [
   ["Modern flavors", "A little citrus or chili to lift a classic."],
 ];
 function Home() {
-  const { src: heroSrc } = useLazyImage("hero", true);
   return (
     <>
       <section className="hero">
@@ -377,7 +362,7 @@ function Home() {
         </h1>
         <div className="fork">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="noodleArt" src={heroSrc} decoding="async" sizes="(max-width:767px) 110vw,620px"
+          <img className="noodleArt" src={imgSrc("hero")} loading="eager" decoding="sync" sizes="(max-width:767px) 110vw,620px"
             fetchPriority="high" alt="A forkful of noodles coated in red chili sauce" />
         </div>
         <div className="heroActions">
@@ -389,7 +374,7 @@ function Home() {
       <section className="wrap panel intro cream">
         <Heading text="Where tradition meets modern taste." />
         <Sticker to="about-us" label="Discover our story" />
-        <Img id="people0" className="move" alt="Sushi presented on a wooden platter" />
+        <Img id="people0" className="move" eager alt="Sushi presented on a wooden platter" />
         <Copy>{`At ${NAME}, classic Japanese cooking meets the energy of a modern dining room. We let the seasons lead, from the first slice of fish to the final bowl of rice.`}</Copy>
       </section>
 
@@ -559,31 +544,25 @@ function Footer() {
 }
 
 /* ---------- animations: exact timings/transforms from the original ---------- */
-function useAnimations(slug: string) {
+function useAnimations(slug: string | null) {
   useEffect(() => {
-    if (reduced()) return;
+    // slug starts null (empty shell) then becomes the real page; the effect
+    // must re-run then or entrance/reveal animations never attach.
+    if (slug === null || reduced()) return;
     const EASE = "cubic-bezier(.2,.78,.15,1)";
     const cleanups: (() => void)[] = [];
 
     // reveal observer
     const SELECTOR =
       "h2,.cover h1:not(.locationTitle),.panel p,.cover p,.sticker,.dish,.values li,.quotes figure,.galleryGrid>*,.editorial img,.booking label,form img,footer a,.filters button,.chef img:not(.move)";
-    // Original images were embedded, so reveals always played on a loaded
-    // image. With lazy chunks, wait for the image first or the animation
-    // finishes on an empty box and the product just pops in.
-    const whenImageReady = (el: Element, run: () => void) => {
-      const img = el instanceof HTMLImageElement ? el : el.querySelector("img");
-      if (!img || (img.src && img.complete && img.naturalWidth > 0)) { run(); return; }
-      let done = false;
-      const go = () => { if (!done) { done = true; run(); } };
-      img.addEventListener("load", go, { once: true });
-      setTimeout(go, 2500);
-    };
+    // Images are preloaded/eager files now, so play reveals immediately on
+    // intersect exactly like the original — waiting for load left products
+    // visible, then jumping to the animation start (the pop Mousam saw).
     const io = new IntersectionObserver((entries) => {
       for (const { target: u, isIntersecting } of entries) {
         if (!isIntersecting) continue;
         io.unobserve(u);
-        whenImageReady(u, () => {
+        (() => {
         const letters = u.querySelectorAll(".letter");
         const even = u.matches(":nth-child(even)");
         const dir = even ? 1 : -1;
@@ -615,7 +594,7 @@ function useAnimations(slug: string) {
           else anim(u, "translateY(26px)");
         } else if (u.matches("img,footer a:has(img)")) anim(u, "translateY(18%) rotate(-15deg) scale(.6)", 0, 1150);
         else anim(u, "translateY(30px)", even ? 70 : 0, 640);
-        });
+        })();
       }
     }, { rootMargin: "0px 0px -4% 0px" });
     const observe = (root: Element) => {
@@ -656,6 +635,9 @@ function useAnimations(slug: string) {
     };
     document.addEventListener("click", onClick);
     cleanups.push(() => document.removeEventListener("click", onClick));
+    const onShow = () => { wiping = false; document.querySelectorAll(".pageWipe").forEach((el) => el.remove()); };
+    addEventListener("pageshow", onShow);
+    cleanups.push(() => removeEventListener("pageshow", onShow));
 
     // entrance animations
     document.querySelectorAll("header .wrap>*").forEach((el, i) =>
@@ -665,15 +647,15 @@ function useAnimations(slug: string) {
       )
     );
     const noodleArt = document.querySelector(".noodleArt");
-    if (noodleArt) whenImageReady(noodleArt, () => noodleArt.animate(
+    if (noodleArt) noodleArt.animate(
       [{ opacity: 0, transform: "scale(1.25)", transformOrigin: "50% 0%" }, { opacity: 1, transform: "none" }],
       { duration: 1250, easing: "cubic-bezier(.22,.7,.1,1)", fill: "backwards" }
-    ));
+    );
     const coverImg = document.querySelector(".cover img");
-    if (coverImg) whenImageReady(coverImg, () => coverImg.animate(
+    if (coverImg) coverImg.animate(
       [{ opacity: 0, transform: "translateY(24%) scale(.72) rotate(9deg)" }, { opacity: 1, transform: "none" }],
       { duration: 1300, easing: "cubic-bezier(.22,.7,.1,1)", fill: "backwards" }
-    ));
+    );
 
     // scroll-scrubbed motion (stripes drift, panel clip, .move, wheel turn)
     const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -727,13 +709,28 @@ function useAnimations(slug: string) {
 
 export default function Page() {
   const [slug, setSlug] = useState<string | null>(null);
+  const [restore, setRestore] = useState(0);
   useEffect(() => {
-    const raw = decodeURI(new URLSearchParams(location.search).get("page") || "").replace(/^\/|\/$/g, "");
-    const s = Object.hasOwn(PAGES, raw) ? raw : "404";
-    document.title = PAGES[s][0] + " · " + NAME;
-    setSlug(s);
+    const sync = () => {
+      const raw = decodeURI(new URLSearchParams(location.search).get("page") || "").replace(/^\/|\/$/g, "");
+      const s = Object.hasOwn(PAGES, raw) ? raw : "404";
+      document.title = PAGES[s][0] + " · " + NAME;
+      setSlug(s);
+    };
+    sync();
+    // Back/home must always land on the page in the URL, even when the
+    // phone restores the page from bfcache instead of reloading it.
+    const onShow = (e: PageTransitionEvent) => {
+      document.querySelectorAll(".pageWipe").forEach((el) => el.remove());
+      document.body.style.overflow = "";
+      sync();
+      if (e.persisted) setRestore((v) => v + 1); // replay product motion
+    };
+    addEventListener("popstate", sync);
+    addEventListener("pageshow", onShow);
+    return () => { removeEventListener("popstate", sync); removeEventListener("pageshow", onShow); };
   }, []);
-  useAnimations(slug ?? "");
+  useAnimations(slug === null ? null : slug + "#" + restore);
   if (slug === null) return <main className="min-h-screen" />;
   return (
     <>
